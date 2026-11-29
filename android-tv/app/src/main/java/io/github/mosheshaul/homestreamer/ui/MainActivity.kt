@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
@@ -37,14 +38,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -272,6 +276,10 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
 
     val firstFocus = remember { FocusRequester() }
     val current = stack.last()
+    // The item the remote was last on in each folder, so going back lands on it.
+    val lastFocused = remember { mutableStateMapOf<String, String>() }
+    var targetFocused by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
 
     toRemove?.let { victim ->
         AlertDialog(
@@ -329,16 +337,41 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
             server = null
             error = "Lost the connection to ${prefs.serverName ?: "the PC"}. Is HomeStreamer running on the PC?"
         }
-        if (isTv) runCatching { firstFocus.requestFocus() }
+    }
+
+    // Once a folder's list (or an error) is on screen, put the remote on the first item,
+    // or on the item it was on before when coming back up. The list items are only
+    // composed after this listing is set, so wait a frame and retry until focus sticks;
+    // otherwise focus falls back to the Settings button.
+    val l0 = listing
+    val focusTarget = l0?.items?.let { items ->
+        items.firstOrNull { it.id == lastFocused[current] } ?: items.firstOrNull()
+    }
+    LaunchedEffect(l0, error) {
+        if (!isTv || (l0 == null && error == null)) return@LaunchedEffect
+        if (l0 != null && focusTarget != null) {
+            val header = if (stack.size == 1 && recent.isNotEmpty()) 1 else 0
+            val index = header + l0.items.indexOf(focusTarget)
+            // Show "Continue watching" above the first item; scroll to a restored item.
+            listState.scrollToItem(if (index == header) 0 else index)
+        }
+        targetFocused = false
+        repeat(20) {
+            withFrameNanos { }
+            if (targetFocused) return@LaunchedEffect
+            runCatching { firstFocus.requestFocus() }
+        }
     }
 
     BackHandler(enabled = stack.size > 1) {
+        lastFocused.remove(current)
         stack.removeAt(stack.lastIndex)
         titles.removeAt(titles.lastIndex)
     }
 
     fun open(item: Item) {
         if (item.isFolder) {
+            lastFocused[current] = item.id
             stack.add(item.id)
             titles.add(item.name)
         } else {
@@ -363,10 +396,14 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
             error != null -> Column {
                 Text(error!!, color = ErrorColor, fontSize = 17.sp)
                 Spacer(Modifier.height(16.dp))
-                AppButton("Try again", onClick = { reload++ }, modifier = Modifier.focusRequester(firstFocus))
+                AppButton(
+                    "Try again", onClick = { reload++ },
+                    modifier = Modifier.focusRequester(firstFocus).onFocusChanged { if (it.isFocused) targetFocused = true },
+                )
             }
             l == null -> Text("Loading…", fontSize = 18.sp)
             else -> LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(bottom = 32.dp),
             ) {
@@ -397,7 +434,14 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                         supporting = if (item.isFolder) null else describe(item, prefs),
                         leading = if (item.isFolder) "📁" else "🎬",
                         onClick = { open(item) },
-                        modifier = if (item == l.items.first()) Modifier.focusRequester(firstFocus) else Modifier,
+                        modifier = Modifier
+                            .then(if (item == focusTarget) Modifier.focusRequester(firstFocus) else Modifier)
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    lastFocused[current] = item.id
+                                    if (item == focusTarget) targetFocused = true
+                                }
+                            },
                     )
                 }
             }
