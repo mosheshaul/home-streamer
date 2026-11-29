@@ -33,7 +33,10 @@ type Trailer struct {
 	Hebrew   bool   `json:"hebrew"`             // made for Israel: Hebrew subtitles or audio
 	Dubbed   bool   `json:"dubbed,omitempty"`   // Hebrew dubbing rather than subtitles
 	URL      string `json:"url"`
-	score    int
+	// Embeddable is false when the uploader allows the video only on YouTube
+	// itself, so the TV app can't play it in its own trailer player.
+	Embeddable bool `json:"embeddable"`
+	score      int
 }
 
 type TrailerAnswer struct {
@@ -355,17 +358,22 @@ func (t *Titles) details(key string, r *tmdbResult, season int) (hebrewTitle str
 	return hebrewTitle, videos, nil
 }
 
-// youtubeAvailable is false for a video YouTube says is gone. When YouTube
-// can't be reached the video is assumed fine.
-func youtubeAvailable(client *http.Client, key string) bool {
+// youtubeCheck asks YouTube whether a video still exists and whether it can
+// play outside YouTube. When YouTube can't be reached the video is assumed fine.
+func youtubeCheck(client *http.Client, key string) (available, embeddable bool) {
 	q := url.Values{"format": {"json"}, "url": {"https://www.youtube.com/watch?v=" + key}}
 	resp, err := client.Get(youtubeCheckURL + "?" + q.Encode())
 	if err != nil {
-		return true
+		return true, true
 	}
 	resp.Body.Close()
-	// 401/403: exists but can't be embedded, which the YouTube app doesn't mind.
-	return resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusBadRequest
+	switch resp.StatusCode {
+	case http.StatusNotFound, http.StatusBadRequest:
+		return false, false
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return true, false // exists, but only plays on YouTube
+	}
+	return true, true
 }
 
 func searchQuery(title string, year string, israeli bool) string {
@@ -459,9 +467,13 @@ func (l *Library) Trailer(id string) (*TrailerAnswer, error) {
 	for _, tr := range rankTrailers(videos, israeli, best.OriginalLang) {
 		if checks < 6 {
 			checks++
-			if !youtubeAvailable(t.client, tr.Key) {
+			ok, embed := youtubeCheck(t.client, tr.Key)
+			if !ok {
 				continue
 			}
+			tr.Embeddable = embed
+		} else {
+			tr.Embeddable = true
 		}
 		a.Trailers = append(a.Trailers, tr)
 	}

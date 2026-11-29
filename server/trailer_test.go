@@ -34,6 +34,8 @@ func TestTrailers(t *testing.T) {
 		case r.URL.Path == "/oembed":
 			if strings.Contains(q.Get("url"), "gone") {
 				w.WriteHeader(http.StatusNotFound)
+			} else if strings.Contains(q.Get("url"), "DUB1") {
+				w.WriteHeader(http.StatusUnauthorized) // embedding turned off
 			}
 		case strings.HasPrefix(r.URL.Path, "/search/"):
 			switch q.Get("query") {
@@ -94,6 +96,9 @@ func TestTrailers(t *testing.T) {
 	}
 	if !a.HebrewFirst || !a.Trailers[0].Hebrew || a.Trailers[2].Hebrew || !a.Trailers[2].Dubbed {
 		t.Errorf("hebrew flags: %+v", a.Trailers)
+	}
+	if !a.Trailers[0].Embeddable || a.Trailers[2].Embeddable {
+		t.Errorf("embeddable flags: %+v", a.Trailers)
 	}
 	if a.SearchQuery != "התחלה 2010 טריילר מתורגם" {
 		t.Errorf("search query: %q", a.SearchQuery)

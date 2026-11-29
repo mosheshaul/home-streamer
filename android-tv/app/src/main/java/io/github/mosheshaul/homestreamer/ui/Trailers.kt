@@ -18,20 +18,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import io.github.mosheshaul.homestreamer.data.Item
+import io.github.mosheshaul.homestreamer.data.Trailer
 import io.github.mosheshaul.homestreamer.data.TrailerAnswer
+import io.github.mosheshaul.homestreamer.player.TrailerActivity
 
 /**
- * Trailers play in the YouTube app. Media3 can't play YouTube links, and an
- * embedded web player is unreliable on TVs (many studio trailers refuse to
- * play embedded, and the remote can't drive it well). The YouTube app works
- * with the remote, and its subtitles button can turn on Hebrew captions when
- * the uploader added them.
+ * Opens trailers in the YouTube app. Used only when a trailer can't play in
+ * Home Streamer's own trailer player (TrailerActivity): on TVs the YouTube app
+ * may ask "Who's watching?" and then forget which video to play.
  */
 object YouTube {
     private val apps = listOf("com.google.android.youtube.tv", "com.google.android.youtube", "com.amazon.firetv.youtube")
 
     fun play(context: Context, key: String): Boolean {
-        val intents = listOf(
+        val intents = apps.map {
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$key")).setPackage(it)
+        } + listOf(
             Intent(Intent.ACTION_VIEW, Uri.parse("vnd.youtube:$key")),
             Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$key")),
         )
@@ -58,16 +60,29 @@ object YouTube {
     }
 }
 
+/**
+ * Plays trailers in Home Streamer's own trailer player, starting with [first]
+ * and going on to the others if one won't play. Trailers that only play on
+ * YouTube itself open in the YouTube app.
+ */
+fun playTrailers(context: Context, a: TrailerAnswer, first: Trailer) {
+    val list = listOf(first) + a.trailers.filter { it != first }
+    val here = list.filter { it.embeddable }.map { it.key }
+    if (here.isNotEmpty()) {
+        TrailerActivity.start(context, here, a.label)
+    } else if (!YouTube.play(context, first.key)) {
+        noYouTube(context)
+    }
+}
+
 /** Plays the best trailer, or returns false when the person should choose (no Hebrew one). */
 fun playTrailerIfGood(context: Context, a: TrailerAnswer): Boolean {
     val first = a.trailers.firstOrNull() ?: return false
     if (!a.hebrewFirst && !a.israeli) return false
-    val note = if (first.hebrew && !a.israeli) " · with Hebrew subtitles" else ""
-    if (YouTube.play(context, first.key)) {
-        Toast.makeText(context, "Trailer: ${a.label}$note", Toast.LENGTH_LONG).show()
-    } else {
-        noYouTube(context)
+    if (first.hebrew && !a.israeli) {
+        Toast.makeText(context, "Trailer with Hebrew subtitles", Toast.LENGTH_SHORT).show()
     }
+    playTrailers(context, a, first)
     return true
 }
 
@@ -101,7 +116,7 @@ fun TrailerChoiceDialog(item: Item, a: TrailerAnswer, onDismiss: () -> Unit) {
                 if (first != null) {
                     AppButton("Play the original trailer", modifier = Modifier.focusRequester(focus), onClick = {
                         onDismiss()
-                        if (!YouTube.play(context, first.key)) noYouTube(context)
+                        playTrailers(context, a, first)
                     })
                 }
                 if (a.searchQuery.isNotBlank()) {
