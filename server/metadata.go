@@ -79,6 +79,9 @@ func (t *Titles) SetKey(k string) {
 	// Retry titles that weren't found while there was no key.
 	t.queued = map[string]bool{}
 	t.mu.Unlock()
+	trailers.mu.Lock()
+	trailers.m = map[string]cachedTrailer{}
+	trailers.mu.Unlock()
 }
 
 func titleKey(pn ParsedName) string {

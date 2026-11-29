@@ -99,6 +99,36 @@ data class MediaInfo(
     val subtitlesProgress: Int,
 )
 
+/** A YouTube trailer the PC found on TMDB. */
+data class Trailer(
+    val key: String,
+    val name: String,
+    /** Made for Israel: Hebrew subtitles (or Hebrew audio for Israeli titles). */
+    val hebrew: Boolean,
+    val dubbed: Boolean,
+)
+
+/** What the PC found when asked for a folder's trailer. */
+data class TrailerAnswer(
+    val found: Boolean,
+    val title: String,
+    val hebrewTitle: String?,
+    val year: String?,
+    val israeli: Boolean,
+    val trailers: List<Trailer>,
+    val hebrewFirst: Boolean,
+    /** A YouTube search for a trailer with Hebrew subtitles. */
+    val searchQuery: String,
+    val message: String?,
+) {
+    /** "התחלה (Inception, 2010)" or "Inception (2010)". */
+    val label: String get() {
+        val extra = listOfNotNull(title.takeIf { hebrewTitle != null && it.isNotBlank() && it != hebrewTitle }, year).joinToString(", ")
+        val main = hebrewTitle ?: title
+        return if (extra.isEmpty()) main else "$main ($extra)"
+    }
+}
+
 /** Talks to the Home Streamer server on the PC. [baseUrl] looks like http://192.168.1.20:8095 */
 class Api(val baseUrl: String) {
 
@@ -154,6 +184,26 @@ class Api(val baseUrl: String) {
             },
             canTranscode = o.optBoolean("canTranscode", false),
             subtitlesProgress = o.optInt("subtitlesProgress", -1),
+        )
+    }
+
+    /** Finds the trailer for a folder or video (the PC looks it up on TMDB). */
+    suspend fun trailer(id: String): TrailerAnswer {
+        val o = JSONObject(get("/api/trailer/$id", timeoutMs = 30000))
+        val arr = o.optJSONArray("trailers")
+        return TrailerAnswer(
+            found = o.optBoolean("found", false),
+            title = o.optString("title", ""),
+            hebrewTitle = o.optString("hebrewTitle").ifEmpty { null },
+            year = o.optString("year").ifEmpty { null },
+            israeli = o.optBoolean("israeli", false),
+            trailers = if (arr == null) emptyList() else (0 until arr.length()).map {
+                val t = arr.getJSONObject(it)
+                Trailer(t.getString("key"), t.optString("name", "Trailer"), t.optBoolean("hebrew", false), t.optBoolean("dubbed", false))
+            },
+            hebrewFirst = o.optBoolean("hebrewFirst", false),
+            searchQuery = o.optString("searchQuery", ""),
+            message = o.optString("message").ifEmpty { null },
         )
     }
 
