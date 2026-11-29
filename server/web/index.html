@@ -48,6 +48,13 @@
   #tmdbRow { display: flex; gap: 8px; margin: 6px 0; }
   #tmdbRow[hidden], #tmdbChange[hidden] { display: none; }
   #tmdbRow input { flex: 1; min-width: 0; padding: 6px 8px; font: inherit; border-radius: 6px; border: 1px solid var(--muted); background: transparent; color: inherit; }
+  #list .trailer { font-size: 13px; padding: 4px 10px; opacity: .75; }
+  #list li:hover .trailer, #list .trailer:focus { opacity: 1; }
+  #trailerBtn[hidden] { display: none; }
+  #trailerFrame { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; display: block; }
+  #trailerDlg .panel { width: min(960px, 100%); }
+  #trailerList { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  #trailerList button.on { border-color: var(--accent); }
   .notice { padding: 14px 16px; background: var(--card); border-radius: 10px; }
   .notice.err { color: var(--error); }
 
@@ -85,6 +92,7 @@
 <div id="library">
   <header>
     <div id="crumbs"></div>
+    <button id="trailerBtn" hidden>▶ Trailer</button>
     <button id="settingsBtn">Settings</button>
   </header>
   <main>
@@ -127,6 +135,19 @@
   </div>
 </div>
 
+<div class="dialog" id="trailerDlg" hidden>
+  <div class="panel">
+    <h3 id="trailerTitle" dir="auto"></h3>
+    <p class="small" id="trailerNote" dir="auto"></p>
+    <iframe id="trailerFrame" hidden allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <div id="trailerList"></div>
+    <div class="actions">
+      <a id="trailerSearch" target="_blank" rel="noopener" style="color:var(--accent);align-self:center;margin-right:auto"></a>
+      <a id="trailerOpen" target="_blank" rel="noopener" style="color:var(--accent);align-self:center"></a>
+      <button class="primary" id="trailerClose">Close</button>
+    </div>
+  </div>
+</div>
 <div class="dialog" id="settingsDlg" hidden>
   <div class="panel">
     <h3>Settings</h3>
@@ -232,13 +253,67 @@ async function browse() {
       if (it.subtitles?.length) meta.push('Subtitle files: ' + it.subtitles.map(s => s.label.split(' ·')[0]).join(', '));
     }
     const open = () => it.type === 'folder' ? (stack.push({ id: it.id, title: it.name }), browse()) : play(it);
-    items.push(el('li', { tabIndex: 0, onclick: open, onkeydown: e => { if (e.key === 'Enter') open(); } },
+    items.push(el('li', { tabIndex: 0, onclick: open, onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); } },
       el('span', { class: 'icon', textContent: it.type === 'folder' ? '📁' : '🎬' }),
-      el('div', { class: 'grow' }, el('div', { class: 'title', textContent: it.name, dir: 'auto' }), meta.length ? el('div', { class: 'meta', textContent: meta.join('  ·  ') }) : null)));
+      el('div', { class: 'grow' }, el('div', { class: 'title', textContent: it.name, dir: 'auto' }), meta.length ? el('div', { class: 'meta', textContent: meta.join('  ·  ') }) : null),
+      el('button', { class: 'trailer', textContent: '▶ Trailer', title: 'Watch the trailer', onclick: e => { e.stopPropagation(); showTrailer(it.id, it.name); } })));
   }
   if (!items.length) items.push(el('li', { class: 'notice', textContent: 'No videos here.' }));
+  $('trailerBtn').hidden = stack.length < 2;
+  $('trailerBtn').onclick = () => showTrailer(cur.id, cur.title);
   list.replaceChildren(...items);
   window.scrollTo(0, 0);
+}
+
+// ================= Trailers =================
+// The PC finds the trailer on TMDB; it plays here from YouTube, with Hebrew
+// captions switched on when the video has them.
+function playTrailerKey(t) {
+  const f = $('trailerFrame');
+  f.hidden = false;
+  f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(t.key) + '?autoplay=1&rel=0&hl=he&cc_lang_pref=he&cc_load_policy=1';
+  $('trailerOpen').textContent = 'Open on YouTube';
+  $('trailerOpen').href = t.url;
+  for (const b of $('trailerList').children) b.classList.toggle('on', b.dataset.key === t.key);
+}
+function closeTrailer() { $('trailerDlg').hidden = true; $('trailerFrame').src = 'about:blank'; }
+async function showTrailer(id, name) {
+  $('trailerTitle').textContent = 'Trailer: ' + name;
+  $('trailerNote').textContent = 'Looking for the trailer…';
+  $('trailerFrame').hidden = true; $('trailerFrame').src = 'about:blank';
+  $('trailerList').replaceChildren(); $('trailerOpen').textContent = ''; $('trailerSearch').textContent = '';
+  $('trailerDlg').hidden = false;
+  $('trailerClose').onclick = closeTrailer;
+  $('trailerClose').focus();
+  let a;
+  try {
+    const r = await fetch('/api/trailer/' + id, { cache: 'no-store' });
+    if (r.status === 404) throw new Error('Update HomeStreamer.exe on the PC to watch trailers.');
+    if (!r.ok) throw new Error((await r.text()) || 'The PC answered ' + r.status);
+    a = await r.json();
+  } catch (e) { $('trailerNote').textContent = e.message || 'Couldn’t look up the trailer.'; return; }
+  if ($('trailerDlg').hidden) return;
+  if (a.found) {
+    const extra = [a.hebrewTitle && a.title !== a.hebrewTitle ? a.title : null, a.year].filter(Boolean).join(', ');
+    $('trailerTitle').textContent = 'Trailer: ' + (a.hebrewTitle || a.title) + (extra ? ` (${extra})` : '');
+  }
+  if (a.searchQuery) {
+    $('trailerSearch').textContent = a.israeli ? 'Search YouTube' : 'Search YouTube for Hebrew subtitles';
+    $('trailerSearch').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(a.searchQuery);
+  }
+  const list = a.trailers || [];
+  if (!list.length) { $('trailerNote').textContent = a.message || 'No trailer found.'; return; }
+  $('trailerNote').textContent = a.hebrewFirst || a.israeli ? (a.israeli ? '' : 'With Hebrew subtitles.')
+    : 'No trailer with Hebrew subtitles is listed for this one, so this is the original. Hebrew captions show when the video has them.';
+  if (list.length > 1) {
+    for (const t of list.slice(0, 6)) {
+      const label = (t.hebrew ? 'עברית · ' : t.dubbed ? 'מדובב · ' : '') + t.name;
+      const b = el('button', { textContent: label, dir: 'auto', onclick: () => playTrailerKey(t) });
+      b.dataset.key = t.key;
+      $('trailerList').append(b);
+    }
+  }
+  playTrailerKey(list[0]);
 }
 
 // ================= Settings =================
@@ -558,6 +633,7 @@ function handleClick(e) {
 
 // Keyboard: Space/K play, ←/→ ±15 s, ↑/↓ volume, F full screen, Esc back.
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('trailerDlg').hidden) { closeTrailer(); e.preventDefault(); return; }
   if ($('stage').hidden || !$('resumeDlg').hidden || !$('msgDlg').hidden) return;
   if (e.target.tagName === 'SELECT') return;
   poke();

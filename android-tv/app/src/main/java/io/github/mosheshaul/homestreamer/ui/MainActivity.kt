@@ -66,6 +66,7 @@ import io.github.mosheshaul.homestreamer.data.Item
 import io.github.mosheshaul.homestreamer.data.Listing
 import io.github.mosheshaul.homestreamer.data.ProgressSync
 import io.github.mosheshaul.homestreamer.data.Prefs
+import io.github.mosheshaul.homestreamer.data.TrailerAnswer
 import io.github.mosheshaul.homestreamer.player.PlayerActivity
 import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme as PhoneTheme
@@ -273,6 +274,30 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
     var toRemove by remember { mutableStateOf<Item?>(null) }
     var syncTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    var trailerChoice by remember { mutableStateOf<Pair<Item, TrailerAnswer>?>(null) }
+    var trailerBusy by remember { mutableStateOf(false) }
+
+    fun trailer(item: Item) {
+        val active = server ?: return
+        if (trailerBusy) return
+        trailerBusy = true
+        android.widget.Toast.makeText(context, "Looking for the trailer…", android.widget.Toast.LENGTH_SHORT).show()
+        scope.launch {
+            try {
+                val a = Api(active).trailer(item.id)
+                if (!playTrailerIfGood(context, a)) trailerChoice = item to a
+            } catch (e: Exception) {
+                val msg = if (e.message?.contains("404") == true)
+                    "Update HomeStreamer.exe on the PC to watch trailers."
+                else "Couldn't look up the trailer. Is the PC connected to the internet?"
+                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+            } finally {
+                trailerBusy = false
+            }
+        }
+    }
+
+    trailerChoice?.let { (item, a) -> TrailerChoiceDialog(item, a) { trailerChoice = null } }
 
     val firstFocus = remember { FocusRequester() }
     val current = stack.last()
@@ -350,7 +375,7 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
     LaunchedEffect(l0, error) {
         if (!isTv || (l0 == null && error == null)) return@LaunchedEffect
         if (l0 != null && focusTarget != null) {
-            val header = if (stack.size == 1 && recent.isNotEmpty()) 1 else 0
+            val header = (if (stack.size == 1 && recent.isNotEmpty()) 1 else 0) + 1 // + the trailer hint
             val index = header + l0.items.indexOf(focusTarget)
             // Show "Continue watching" above the first item; scroll to a restored item.
             listState.scrollToItem(if (index == header) 0 else index)
@@ -386,6 +411,10 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                 if (server != null && server == prefs.remoteUrl && server != prefs.serverUrl) {
                     Text("Away from home (Tailscale)", fontSize = 13.sp, color = Accent)
                 }
+            }
+            if (stack.size > 1 && listing != null) {
+                AppButton("▶ Trailer", onClick = { trailer(Item(type = "folder", id = current, name = titles.last())) }, primary = false)
+                Spacer(Modifier.width(12.dp))
             }
             AppButton("Settings", onClick = onSettings, primary = false)
         }
@@ -427,6 +456,13 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                 }
                 if (l.items.isEmpty()) {
                     item { Text("No videos here.", fontSize = 18.sp) }
+                } else {
+                    item(key = "trailer-hint") {
+                        Text(
+                            if (isTv) "Hold OK on a title to watch its trailer" else "Press and hold a title to watch its trailer",
+                            fontSize = 13.sp, color = Muted,
+                        )
+                    }
                 }
                 items(l.items, key = { it.id }) { item ->
                     AppListItem(
@@ -434,6 +470,7 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                         supporting = if (item.isFolder) null else describe(item, prefs),
                         leading = if (item.isFolder) "📁" else "🎬",
                         onClick = { open(item) },
+                        onLongClick = { trailer(item) },
                         modifier = Modifier
                             .then(if (item == focusTarget) Modifier.focusRequester(firstFocus) else Modifier)
                             .onFocusChanged {
