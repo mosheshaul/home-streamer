@@ -17,7 +17,7 @@ Watch the videos on your Windows PC on an Android TV, phone or tablet.
   - The app remembers the subtitle language you last picked and selects it automatically next time. You can also set the language and text size in **Settings**.
 - **Readable names:** release names like `Heart.of.the.Beast.2026.2160p.WEB-DL.DDP5.1-GTM` show as "Heart of the Beast", and episodes as "S01E03".
 - **Hebrew titles:** Israeli films and shows show by their Hebrew name ("Lo.Kara.Clum.S01" shows as "לא קרה כלום – עונה 1"), looked up on TMDB. See [Optional: Hebrew titles](#optional-hebrew-titles).
-- **Trailers:** hold OK on a folder (or press **▶ Trailer** inside it) to watch its trailer in the YouTube app, streamed online. The PC works out the film or show from the file and folder names, even a few folders down, and finds the trailer on TMDB. For foreign titles a trailer made for Israel, with Hebrew subtitles, comes first; if there is none you can play the original or search YouTube for one with Hebrew subtitles. Uses the same TMDB key as Hebrew titles.
+- **Trailers:** hold OK on a folder (or press **▶ Trailer** inside it) to watch its trailer, streamed online from YouTube inside Home Streamer (OK pauses, ◀ ▶ skip, ▼ next trailer, Back closes). The PC works out the film or show from the file and folder names, even a few folders down, and finds the trailer on TMDB. For foreign titles a trailer made for Israel, with Hebrew subtitles, comes first; if there is none you can play the original or search YouTube for one with Hebrew subtitles. Uses the same TMDB key as Hebrew titles.
 - Audio formats many TVs can't decode (DTS, TrueHD, and others) are handled by a bundled FFmpeg software decoder.
 
 ## 1. Set up the PC

@@ -106,6 +106,8 @@ data class Trailer(
     /** Made for Israel: Hebrew subtitles (or Hebrew audio for Israeli titles). */
     val hebrew: Boolean,
     val dubbed: Boolean,
+    /** False when the uploader lets it play only on YouTube itself. */
+    val embeddable: Boolean = true,
 )
 
 /** What the PC found when asked for a folder's trailer. */
@@ -199,7 +201,7 @@ class Api(val baseUrl: String) {
             israeli = o.optBoolean("israeli", false),
             trailers = if (arr == null) emptyList() else (0 until arr.length()).map {
                 val t = arr.getJSONObject(it)
-                Trailer(t.getString("key"), t.optString("name", "Trailer"), t.optBoolean("hebrew", false), t.optBoolean("dubbed", false))
+                Trailer(t.getString("key"), t.optString("name", "Trailer"), t.optBoolean("hebrew", false), t.optBoolean("dubbed", false), t.optBoolean("embeddable", true))
             },
             hebrewFirst = o.optBoolean("hebrewFirst", false),
             searchQuery = o.optString("searchQuery", ""),
