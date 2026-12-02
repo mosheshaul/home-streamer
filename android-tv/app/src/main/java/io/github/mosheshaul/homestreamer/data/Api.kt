@@ -39,8 +39,11 @@ data class Item(
     val mimeType: String? = null,
     val streamUrl: String? = null,
     val subtitles: List<Subtitle> = emptyList(),
+    /** "kids" for the ילדים library's own entry on the home screen. */
+    val kind: String? = null,
 ) {
     val isFolder get() = type == "folder"
+    val isKidsLibrary get() = kind == "kids"
 
     fun toJson(): JSONObject = JSONObject()
         .put("type", type).put("id", id).put("name", name).put("size", size)
@@ -58,6 +61,7 @@ data class Item(
                 size = o.optLong("size", 0),
                 mimeType = o.optString("mimeType").ifEmpty { null },
                 streamUrl = o.optString("streamUrl").ifEmpty { null },
+                kind = o.optString("kind").ifEmpty { null },
                 subtitles = if (subs == null) emptyList()
                 else (0 until subs.length()).map { Subtitle.fromJson(subs.getJSONObject(it)) },
             )
@@ -68,7 +72,17 @@ data class Item(
 /** A video in "Continue watching", as saved on the PC. */
 data class RemoteProgress(val item: Item, val positionMs: Long, val durationMs: Long)
 
-data class Listing(val id: String, val title: String, val items: List<Item>)
+data class Listing(
+    val id: String,
+    val title: String,
+    val items: List<Item>,
+    /** "kids" for the ילדים library. */
+    val kind: String? = null,
+    /** This folder is in ילדים. */
+    val kids: Boolean = false,
+) {
+    val isKidsLibrary get() = kind == "kids"
+}
 
 data class ServerInfo(val name: String, val version: String)
 
@@ -149,8 +163,13 @@ class Api(val baseUrl: String) {
             id = o.optString("id", ""),
             title = o.optString("title", ""),
             items = (0 until arr.length()).map { Item.fromJson(arr.getJSONObject(it)) },
+            kind = o.optString("kind").ifEmpty { null },
+            kids = o.optBoolean("kids", false),
         )
     }
+
+    /** Moves a folder or video into the ילדים library, or out of it. */
+    suspend fun setKids(id: String, kids: Boolean) = send("PUT", "/api/kids/$id", JSONObject().put("kids", kids))
 
     suspend fun media(id: String): MediaInfo {
         val o = JSONObject(get("/api/media/$id", timeoutMs = 60000))
