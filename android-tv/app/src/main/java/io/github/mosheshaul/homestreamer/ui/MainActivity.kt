@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -305,6 +306,31 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
     val lastFocused = remember { mutableStateMapOf<String, String>() }
     var targetFocused by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    // In the ילדים library, or a folder opened from it.
+    val kidsMode = stack.contains(KIDS_ID)
+    var kidsBusy by remember { mutableStateOf(false) }
+
+    fun setKids(kids: Boolean) {
+        val active = server ?: return
+        if (kidsBusy) return
+        kidsBusy = true
+        scope.launch {
+            try {
+                Api(active).setKids(current, kids)
+                android.widget.Toast.makeText(
+                    context, if (kids) "Moved to ילדים" else "Taken out of ילדים", android.widget.Toast.LENGTH_SHORT,
+                ).show()
+                reload++
+            } catch (e: Exception) {
+                val msg = if (e.message?.contains("404") == true || e.message?.contains("405") == true)
+                    "Update HomeStreamer.exe on the PC to use ילדים."
+                else "Couldn't reach the PC."
+                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+            } finally {
+                kidsBusy = false
+            }
+        }
+    }
 
     toRemove?.let { victim ->
         AlertDialog(
@@ -404,7 +430,11 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = edge(48.dp), vertical = edge(28.dp))) {
+    Column(
+        Modifier.fillMaxSize()
+            .then(if (kidsMode) Modifier.background(KidsBackground) else Modifier)
+            .padding(horizontal = edge(48.dp), vertical = edge(28.dp))
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 Text(titles.joinToString("  ›  "), fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -412,8 +442,20 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                     Text("Away from home (Tailscale)", fontSize = 13.sp, color = Accent)
                 }
             }
-            if (stack.size > 1 && listing != null) {
+            val shown = listing
+            if (stack.size > 1 && shown != null && current != KIDS_ID) {
                 AppButton("▶ Trailer", onClick = { trailer(Item(type = "folder", id = current, name = titles.last())) }, primary = false)
+                Spacer(Modifier.width(12.dp))
+                val narrow = LocalConfiguration.current.screenWidthDp < 600
+                AppButton(
+                    when {
+                        narrow && shown.kids -> "− ילדים"
+                        narrow -> "+ ילדים"
+                        shown.kids -> "Take out of ילדים"
+                        else -> "Move to ילדים"
+                    },
+                    onClick = { setKids(!shown.kids) }, enabled = !kidsBusy, primary = false,
+                )
                 Spacer(Modifier.width(12.dp))
             }
             AppButton("Settings", onClick = onSettings, primary = false)
@@ -455,31 +497,56 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                     }
                 }
                 if (l.items.isEmpty()) {
-                    item { Text("No videos here.", fontSize = 18.sp) }
-                } else {
-                    item(key = "trailer-hint") {
+                    item {
                         Text(
-                            if (isTv) "Hold OK on a title to watch its trailer" else "Press and hold a title to watch its trailer",
-                            fontSize = 13.sp, color = Muted,
+                            if (l.isKidsLibrary) "Nothing here yet. Kids movies and Hebrew-dubbed videos show up here on their own. " +
+                                "To add one yourself, open its folder and choose Move to ילדים."
+                            else "No videos here.",
+                            fontSize = 18.sp,
                         )
                     }
+                } else {
+                    item(key = "trailer-hint") {
+                        Column {
+                            if (l.isKidsLibrary) KidsHeader()
+                            Text(
+                                if (isTv) "Hold OK on a title to watch its trailer" else "Press and hold a title to watch its trailer",
+                                fontSize = 13.sp, color = if (kidsMode) Color(0xFFD0D4FF) else Muted,
+                            )
+                        }
+                    }
                 }
-                items(l.items, key = { it.id }) { item ->
-                    AppListItem(
-                        headline = item.name,
-                        supporting = if (item.isFolder) null else describe(item, prefs),
-                        leading = if (item.isFolder) "📁" else "🎬",
-                        onClick = { open(item) },
-                        onLongClick = { trailer(item) },
-                        modifier = Modifier
-                            .then(if (item == focusTarget) Modifier.focusRequester(firstFocus) else Modifier)
-                            .onFocusChanged {
-                                if (it.isFocused) {
-                                    lastFocused[current] = item.id
-                                    if (item == focusTarget) targetFocused = true
-                                }
-                            },
-                    )
+                itemsIndexed(l.items, key = { _, x -> x.id }) { index, item ->
+                    val focusModifier = Modifier
+                        .then(if (item == focusTarget) Modifier.focusRequester(firstFocus) else Modifier)
+                        .onFocusChanged {
+                            if (it.isFocused) {
+                                lastFocused[current] = item.id
+                                if (item == focusTarget) targetFocused = true
+                            }
+                        }
+                    when {
+                        item.isKidsLibrary -> KidsBanner(
+                            onClick = { open(item) },
+                            modifier = focusModifier.padding(bottom = 10.dp),
+                        )
+                        l.isKidsLibrary -> KidsTile(
+                            name = item.name,
+                            details = if (item.isFolder) null else describe(item, prefs),
+                            index = index,
+                            onClick = { open(item) },
+                            onLongClick = { trailer(item) },
+                            modifier = focusModifier,
+                        )
+                        else -> AppListItem(
+                            headline = item.name,
+                            supporting = if (item.isFolder) null else describe(item, prefs),
+                            leading = if (item.isFolder) "📁" else "🎬",
+                            onClick = { open(item) },
+                            onLongClick = { trailer(item) },
+                            modifier = focusModifier,
+                        )
+                    }
                 }
             }
         }

@@ -174,6 +174,7 @@ type tmdbResult struct {
 	OriginalLang  string `json:"original_language"`
 	ReleaseDate   string `json:"release_date"`
 	FirstAirDate  string `json:"first_air_date"`
+	GenreIDs      []int  `json:"genre_ids"`
 }
 
 func (t *Titles) get(key, path string, q url.Values, out any) error {

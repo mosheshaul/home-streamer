@@ -50,7 +50,19 @@
   #tmdbRow input { flex: 1; min-width: 0; padding: 6px 8px; font: inherit; border-radius: 6px; border: 1px solid var(--muted); background: transparent; color: inherit; }
   #list .trailer { font-size: 13px; padding: 4px 10px; opacity: .75; }
   #list li:hover .trailer, #list .trailer:focus { opacity: 1; }
-  #trailerBtn[hidden] { display: none; }
+  #trailerBtn[hidden], #kidsBtn[hidden] { display: none; }
+  /* ילדים: the kids library */
+  #list li.kids-entry { background: linear-gradient(100deg, #ff5f6d, #ffc371 30%, #47e891 60%, #4facfe 85%, #b06ab3); color: #1b1b3a; padding: 18px 20px; border-radius: 18px; }
+  #list li.kids-entry .title { font-size: 26px; font-weight: 800; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.25); }
+  #list li.kids-entry .meta { color: #fff; font-weight: 600; }
+  #list li.kids-entry .icon { font-size: 34px; }
+  #list li.kids-entry:hover, #list li.kids-entry:focus { border-color: #fff; transform: scale(1.01); }
+  body.kids-view { background: radial-gradient(circle at 10% 0%, #3b1f5c, transparent 45%), radial-gradient(circle at 90% 20%, #0f4c5c, transparent 45%), var(--bg); background-attachment: fixed; }
+  body.kids-view #list li.kid { border-radius: 18px; color: #1b1b3a; font-weight: 700; padding: 14px 18px; }
+  body.kids-view #list li.kid .title { font-size: 19px; }
+  body.kids-view #list li.kid .meta { color: rgba(27,27,58,.75); }
+  body.kids-view #list li.kid:hover, body.kids-view #list li.kid:focus { border-color: #fff; transform: scale(1.01); }
+  body.kids-view #list li.kid .trailer { color: #1b1b3a; background: rgba(255,255,255,.6); border-color: transparent; }
   #trailerFrame { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; display: block; }
   #trailerDlg .panel { width: min(960px, 100%); }
   #trailerList { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -93,6 +105,7 @@
   <header>
     <div id="crumbs"></div>
     <button id="trailerBtn" hidden>▶ Trailer</button>
+    <button id="kidsBtn" hidden></button>
     <button id="settingsBtn">Settings</button>
   </header>
   <main>
@@ -245,21 +258,46 @@ async function browse() {
   catch { list.replaceChildren(el('li', { class: 'notice err', textContent: `Couldn't load from ${serverInfo.name}. Is HomeStreamer running on the PC?` })); return; }
   if (stack.length === 1) stack[0].title = serverInfo.name || data.title || 'Library';
   crumbs.firstChild && (crumbs.firstChild.textContent = stack[0].title);
+  const kidsView = data.kind === 'kids';
+  document.body.classList.toggle('kids-view', kidsView || stack.some(s => s.id === '@kids'));
   const items = [];
+  let n = 0;
   for (const it of data.items) {
+    if (it.kind === 'kids') {
+      const openKids = () => { stack.push({ id: it.id, title: it.name }); browse(); };
+      items.push(el('li', { class: 'kids-entry', tabIndex: 0, onclick: openKids, onkeydown: e => { if (e.key === 'Enter') openKids(); } },
+        el('span', { class: 'icon', textContent: '🧸' }),
+        el('div', { class: 'grow' }, el('div', { class: 'title', textContent: it.name, dir: 'rtl' }),
+          el('div', { class: 'meta', textContent: 'Kids movies and Hebrew-dubbed videos 🎈🦄🚀' })),
+        el('span', { class: 'icon', textContent: '🌈' })));
+      continue;
+    }
     const meta = [];
     if (it.type === 'video') {
       if (it.size) meta.push((it.size / 1073741824).toFixed(1) + ' GB');
       if (it.subtitles?.length) meta.push('Subtitle files: ' + it.subtitles.map(s => s.label.split(' ·')[0]).join(', '));
     }
     const open = () => it.type === 'folder' ? (stack.push({ id: it.id, title: it.name }), browse()) : play(it);
-    items.push(el('li', { tabIndex: 0, onclick: open, onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); } },
-      el('span', { class: 'icon', textContent: it.type === 'folder' ? '📁' : '🎬' }),
+    const kidColors = ['#ff8a80', '#ffd54f', '#81c784', '#64b5f6', '#ba68c8', '#ffab40', '#4dd0e1', '#f06292'];
+    const kidIcons = ['🦁', '🐻', '🦄', '🚀', '🐠', '🎈', '🐸', '🌟'];
+    const li = el('li', { tabIndex: 0, onclick: open, onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); } },
+      el('span', { class: 'icon', textContent: kidsView ? kidIcons[n % kidIcons.length] : it.type === 'folder' ? '📁' : '🎬' }),
       el('div', { class: 'grow' }, el('div', { class: 'title', textContent: it.name, dir: 'auto' }), meta.length ? el('div', { class: 'meta', textContent: meta.join('  ·  ') }) : null),
-      el('button', { class: 'trailer', textContent: '▶ Trailer', title: 'Watch the trailer', onclick: e => { e.stopPropagation(); showTrailer(it.id, it.name); } })));
+      el('button', { class: 'trailer', textContent: '▶ Trailer', title: 'Watch the trailer', onclick: e => { e.stopPropagation(); showTrailer(it.id, it.name); } }));
+    if (kidsView) { li.classList.add('kid'); li.style.background = kidColors[n % kidColors.length]; }
+    n++;
+    items.push(li);
   }
   if (!items.length) items.push(el('li', { class: 'notice', textContent: 'No videos here.' }));
-  $('trailerBtn').hidden = stack.length < 2;
+  $('trailerBtn').hidden = stack.length < 2 || kidsView;
+  const kb = $('kidsBtn');
+  kb.hidden = stack.length < 2 || kidsView;
+  kb.textContent = data.kids ? 'Remove from ילדים' : 'Move to ילדים 🧸';
+  kb.onclick = async () => {
+    const r = await fetch('/api/kids/' + cur.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kids: !data.kids }) });
+    if (!r.ok) { alert(r.status === 404 || r.status === 405 ? 'Update HomeStreamer.exe on the PC first.' : 'Couldn\'t change it.'); return; }
+    stack.pop(); browse();
+  };
   $('trailerBtn').onclick = () => showTrailer(cur.id, cur.title);
   list.replaceChildren(...items);
   window.scrollTo(0, 0);

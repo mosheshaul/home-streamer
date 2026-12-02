@@ -68,6 +68,7 @@ func main() {
 
 	lib := NewLibrary(cfg.Folders)
 	lib.Titles = NewTitles(filepath.Join(filepath.Dir(*configPath), "titles.json"), cfg.TMDBKey)
+	lib.Kids = NewKids(lib, filepath.Join(filepath.Dir(*configPath), "kids.json"))
 	if !lib.Titles.Enabled() {
 		log.Printf("Hebrew titles are off: add a TMDB key in the web player (Settings → Hebrew titles).")
 	}

@@ -39,6 +39,7 @@ type Root struct {
 type Library struct {
 	Roots  []Root
 	Titles *Titles // Hebrew titles; nil disables
+	Kids   *Kids   // the ילדים library; nil disables
 }
 
 func NewLibrary(folders []string) *Library {
@@ -113,19 +114,41 @@ type Item struct {
 	MimeType  string     `json:"mimeType,omitempty"`
 	StreamURL string     `json:"streamUrl,omitempty"`
 	Subtitles []Subtitle `json:"subtitles,omitempty"`
+	// Kind is "kids" for the ילדים library's own entry on the home screen.
+	Kind string `json:"kind,omitempty"`
+	// Kids is true for a title that's in ילדים.
+	Kids bool `json:"kids,omitempty"`
 }
 
 type Listing struct {
 	ID       string `json:"id"`
 	Title    string `json:"title"`
 	ParentID string `json:"parentId,omitempty"`
-	Items    []Item `json:"items"`
+	// Kind is "kids" for the ילדים library.
+	Kind string `json:"kind,omitempty"`
+	// Kids is true when this folder is in ילדים (or inside a title that is).
+	Kids  bool   `json:"kids,omitempty"`
+	Items []Item `json:"items"`
+}
+
+// kidsEntry is the ילדים library's entry, pinned first on the home screen.
+func kidsEntry() Item {
+	return Item{Type: "folder", ID: kidsID, Name: kidsName, Kind: "kids"}
 }
 
 // Browse lists a folder. The empty id lists the shared roots.
 func (l *Library) Browse(id string) (*Listing, error) {
+	if id == kidsID {
+		if l.Kids == nil {
+			return nil, errBadID
+		}
+		return l.Kids.Listing(), nil
+	}
 	if id == "" {
 		out := &Listing{Title: "Library", Items: []Item{}}
+		if l.Kids != nil {
+			out.Items = append(out.Items, kidsEntry())
+		}
 		for i, r := range l.Roots {
 			rid := makeID(i, "")
 			out.Items = append(out.Items, Item{Type: "folder", ID: rid, Name: r.Name, FileName: r.Name})
@@ -158,6 +181,12 @@ func (l *Library) Browse(id string) (*Listing, error) {
 		}
 	}
 
+	// Titles in ילדים are listed there instead of here.
+	var kids map[string]kidsUnit
+	if l.Kids != nil {
+		kids = l.Kids.Units()
+		_, out.Kids = l.Kids.containing(kids, n, rel)
+	}
 	var folders, videos []Item
 	for _, e := range entries {
 		name := e.Name()
@@ -167,6 +196,9 @@ func (l *Library) Browse(id string) (*Listing, error) {
 		childRel := name
 		if rel != "" {
 			childRel = rel + "/" + name
+		}
+		if _, ok := kids[makeID(n, childRel)]; ok {
+			continue
 		}
 		info, err := e.Info()
 		if err != nil {
@@ -203,6 +235,9 @@ func (l *Library) Browse(id string) (*Listing, error) {
 		videos[i].Subtitles = l.findSidecars(n, vrel, vabs, len(videos) == 1)
 	}
 	out.Items = append(folders, videos...)
+	if rel == "" && len(l.Roots) == 1 && l.Kids != nil {
+		out.Items = append([]Item{kidsEntry()}, out.Items...)
+	}
 	if out.Items == nil {
 		out.Items = []Item{}
 	}
