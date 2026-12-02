@@ -50,6 +50,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -311,6 +316,16 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
     // In the ילדים library, or a folder opened from it.
     val kidsMode = stack.contains(KIDS_ID)
     var kidsBusy by remember { mutableStateOf(false) }
+    // Search: open or not, what's typed, and whether to start by listening.
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchListen by remember { mutableStateOf(false) }
+    val canSpeak = remember { canListen(context) }
+    // The letter ruler: the title it jumped to, to put the remote on it.
+    var jumpTo by remember { mutableStateOf<String?>(null) }
+    var jumpSeq by remember { mutableIntStateOf(0) }
+    var jumpFocused by remember { mutableStateOf(false) }
+    val jumpFocus = remember { FocusRequester() }
 
     fun setKids(kids: Boolean) {
         val active = server ?: return
@@ -400,8 +415,8 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
     val focusTarget = l0?.items?.let { items ->
         items.firstOrNull { it.id == lastFocused[current] } ?: items.firstOrNull()
     }
-    LaunchedEffect(l0, error) {
-        if (!isTv || (l0 == null && error == null)) return@LaunchedEffect
+    LaunchedEffect(l0, error, searchOpen) {
+        if (!isTv || searchOpen || (l0 == null && error == null)) return@LaunchedEffect
         if (l0 != null && focusTarget != null) {
             val header = (if (stack.size == 1 && recent.isNotEmpty()) 1 else 0) + 1 // + the trailer hint
             val index = header + l0.items.indexOf(focusTarget)
@@ -423,6 +438,7 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
     }
 
     fun open(item: Item) {
+        jumpTo = null
         if (item.isFolder) {
             lastFocused[current] = item.id
             stack.add(item.id)
@@ -432,10 +448,71 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
         }
     }
 
+    // A list's header rows: "Continue watching" and the trailer hint.
+    fun headerRows(l: Listing) =
+        (if (stack.size == 1 && recent.isNotEmpty()) 1 else 0) + (if (l.items.isEmpty()) 0 else 1)
+
+    fun jump(letter: Char) {
+        val l = listing ?: return
+        val target = l.items.firstOrNull { !it.isKidsLibrary && letterOf(it.name) == letter } ?: return
+        jumpTo = target.id
+        jumpSeq++
+    }
+
+    // After a letter is picked: scroll its first title to the top and put the remote on it.
+    LaunchedEffect(jumpSeq) {
+        val id = jumpTo ?: return@LaunchedEffect
+        val l = listing ?: return@LaunchedEffect
+        val index = l.items.indexOfFirst { it.id == id }
+        if (index < 0) return@LaunchedEffect
+        listState.scrollToItem(headerRows(l) + index)
+        if (!isTv) return@LaunchedEffect
+        jumpFocused = false
+        repeat(20) {
+            withFrameNanos { }
+            if (jumpFocused) return@LaunchedEffect
+            runCatching { jumpFocus.requestFocus() }
+        }
+    }
+
+    if (searchOpen) {
+        Box(Modifier.fillMaxSize().padding(horizontal = edge(48.dp), vertical = edge(28.dp))) {
+            SearchPanel(
+                server = server,
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                listenFirst = searchListen,
+                onOpen = { item ->
+                    if (item.isFolder) {
+                        // Open it on top of where the search started; Back returns there.
+                        open(item)
+                        searchOpen = false
+                    } else {
+                        server?.let { PlayerActivity.start(context, it, item) }
+                    }
+                },
+                onTrailer = { trailer(it) },
+                onClose = { searchOpen = false },
+            )
+        }
+        return
+    }
+
+    fun openSearch(listen: Boolean) {
+        searchListen = listen
+        searchOpen = true
+    }
+
     Column(
         Modifier.fillMaxSize()
             .then(if (kidsMode) Modifier.background(KidsBackground) else Modifier)
             .padding(horizontal = edge(48.dp), vertical = edge(28.dp))
+            // The remote's search button, where it has one, opens search.
+            .onPreviewKeyEvent {
+                if (it.key == Key.Search && it.type == KeyEventType.KeyUp) {
+                    openSearch(listen = canSpeak); true
+                } else false
+            }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
@@ -460,11 +537,24 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                 )
                 Spacer(Modifier.width(12.dp))
             }
-            AppButton("Settings", onClick = onSettings, primary = false)
+            val narrowHeader = LocalConfiguration.current.screenWidthDp < 600
+            AppButton(if (narrowHeader) "🔍" else "🔍 Search", onClick = { openSearch(listen = false) }, primary = false)
+            Spacer(Modifier.width(12.dp))
+            if (canSpeak) {
+                AppButton("🎤", onClick = { openSearch(listen = true) }, primary = false)
+                Spacer(Modifier.width(12.dp))
+            }
+            AppButton(if (narrowHeader) "⚙" else "Settings", onClick = onSettings, primary = false)
         }
         Spacer(Modifier.height(16.dp))
 
         val l = listing
+        // The letter ruler, on lists long enough to need it.
+        if (error == null && l != null && l.items.count { !it.isKidsLibrary } >= 12) {
+            val available = remember(l) { l.items.filter { !it.isKidsLibrary }.mapNotNull { letterOf(it.name) }.toSet() }
+            LetterRuler(available, onPick = { jump(it) })
+            Spacer(Modifier.height(10.dp))
+        }
         when {
             error != null -> Column {
                 Text(error!!, color = ErrorColor, fontSize = 17.sp)
@@ -525,10 +615,12 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                 itemsIndexed(l.items, key = { _, x -> x.id }) { index, item ->
                     val focusModifier = Modifier
                         .then(if (item == focusTarget) Modifier.focusRequester(firstFocus) else Modifier)
+                        .then(if (item.id == jumpTo) Modifier.focusRequester(jumpFocus) else Modifier)
                         .onFocusChanged {
                             if (it.isFocused) {
                                 lastFocused[current] = item.id
                                 if (item == focusTarget) targetFocused = true
+                                if (item.id == jumpTo) jumpFocused = true
                             }
                         }
                     when {

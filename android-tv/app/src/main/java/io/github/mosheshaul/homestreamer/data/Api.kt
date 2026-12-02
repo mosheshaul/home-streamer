@@ -41,6 +41,10 @@ data class Item(
     val subtitles: List<Subtitle> = emptyList(),
     /** "kids" for the ילדים library's own entry on the home screen. */
     val kind: String? = null,
+    /** In search results: the folder it's in. */
+    val parent: String? = null,
+    /** In search results: this title is in ילדים. */
+    val kids: Boolean = false,
 ) {
     val isFolder get() = type == "folder"
     val isKidsLibrary get() = kind == "kids"
@@ -62,6 +66,8 @@ data class Item(
                 mimeType = o.optString("mimeType").ifEmpty { null },
                 streamUrl = o.optString("streamUrl").ifEmpty { null },
                 kind = o.optString("kind").ifEmpty { null },
+                parent = o.optString("parent").ifEmpty { null },
+                kids = o.optBoolean("kids", false),
                 subtitles = if (subs == null) emptyList()
                 else (0 until subs.length()).map { Subtitle.fromJson(subs.getJSONObject(it)) },
             )
@@ -166,6 +172,17 @@ class Api(val baseUrl: String) {
             kind = o.optString("kind").ifEmpty { null },
             kids = o.optBoolean("kids", false),
         )
+    }
+
+    /**
+     * Finds folders and videos anywhere on the PC by name. A spoken search
+     * passes the recognizer's alternatives too; the PC tries all of them.
+     */
+    suspend fun search(queries: List<String>): List<Item> {
+        val q = queries.filter { it.isNotBlank() }.take(8)
+            .joinToString("&") { "q=" + URLEncoder.encode(it.trim(), "UTF-8") }
+        val arr = JSONObject(get("/api/search?$q")).getJSONArray("items")
+        return (0 until arr.length()).map { Item.fromJson(arr.getJSONObject(it)) }
     }
 
     /** Moves a folder or video into the ילדים library, or out of it. */
