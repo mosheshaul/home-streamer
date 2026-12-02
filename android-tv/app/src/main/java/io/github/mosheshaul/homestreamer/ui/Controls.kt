@@ -24,6 +24,7 @@ import androidx.compose.material3.Button as PhoneButton
 import androidx.compose.material3.ListItem as PhoneListItem
 import androidx.compose.material3.OutlinedButton as PhoneOutlinedButton
 import androidx.tv.material3.Button as TvButton
+import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ListItem as TvListItem
 import androidx.tv.material3.OutlinedButton as TvOutlinedButton
 import androidx.tv.material3.Surface as TvSurface
@@ -96,17 +97,29 @@ fun AppCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    containerColor: Color = Color(0xFF1A1F26),
+    focusedContainerColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (LocalIsTv.current) {
         // On a TV, holding OK on the remote is a long press.
-        TvSurface(onClick = onClick, onLongClick = onLongClick, modifier = modifier) {
+        TvSurface(
+            onClick = onClick,
+            onLongClick = onLongClick,
+            modifier = modifier,
+            colors = if (focusedContainerColor == null) ClickableSurfaceDefaults.colors()
+            else ClickableSurfaceDefaults.colors(
+                containerColor = containerColor,
+                focusedContainerColor = focusedContainerColor,
+                pressedContainerColor = focusedContainerColor,
+            ),
+        ) {
             androidx.compose.foundation.layout.Column(content = content)
         }
     } else {
         Card(
             modifier = modifier.clip(CardDefaults.shape).combinedClickable(onClick = onClick, onLongClick = onLongClick),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1F26)),
+            colors = CardDefaults.cardColors(containerColor = containerColor),
             content = content,
         )
     }

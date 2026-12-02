@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,7 @@ import io.github.mosheshaul.homestreamer.data.Prefs
 import io.github.mosheshaul.homestreamer.data.TrailerAnswer
 import io.github.mosheshaul.homestreamer.player.PlayerActivity
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.material3.MaterialTheme as PhoneTheme
 import androidx.tv.material3.MaterialTheme as TvTheme
 import androidx.tv.material3.darkColorScheme as tvDarkColors
@@ -481,13 +483,17 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                 if (stack.size == 1 && recent.isNotEmpty()) {
                     item(key = "recent") {
                         Column {
-                            Text("Continue watching", fontSize = 17.sp, color = Muted)
+                            Text("Continue watching", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                             Text(
                                 if (isTv) "Hold OK on a title to remove it" else "Press and hold a title to remove it",
                                 fontSize = 13.sp, color = Muted,
                             )
                             Spacer(Modifier.height(8.dp))
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            // Vertical padding leaves room for the focused tile to grow.
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
+                            ) {
                                 items(recent, key = { "r" + it.first.id }) { (item, progress) ->
                                     RecentCard(item, progress, onLongClick = { toRemove = item }) { open(item) }
                                 }
@@ -562,15 +568,40 @@ private fun describe(item: Item, prefs: Prefs): String {
     return parts.joinToString("  ·  ")
 }
 
+/**
+ * A "Continue watching" tile. Built to be read from across the room: a solid
+ * background, large bold white text, and on focus a white tile with near-black
+ * text (the TV's default focus color is light, which washed out light text).
+ */
 @Composable
 private fun RecentCard(item: Item, progress: Float, onLongClick: () -> Unit, onClick: () -> Unit) {
-    AppCard(onClick = onClick, onLongClick = onLongClick, modifier = Modifier.width(240.dp).height(96.dp)) {
-        Column(Modifier.fillMaxSize().padding(12.dp)) {
-            Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 16.sp, color = Color(0xFFE8EAED), modifier = Modifier.weight(1f))
-            Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
+    var focused by remember { mutableStateOf(false) }
+    val title = if (focused) Color(0xFF101317) else Color.White
+    val sub = if (focused) Color(0xFF3C4043) else Color(0xFFD2D6DB)
+    val track = if (focused) Color(0x33000000) else Color(0x40FFFFFF)
+    val fill = if (focused) Color(0xFF1A73E8) else Accent
+    AppCard(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        containerColor = Color(0xFF2A3340),
+        focusedContainerColor = Color.White,
+        modifier = Modifier.width(300.dp).height(128.dp).onFocusChanged { focused = it.isFocused || it.hasFocus },
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                item.name, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = title,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "▶ Resume  ·  ${(progress.coerceIn(0f, 1f) * 100).roundToInt()}% watched",
+                fontSize = 15.sp, fontWeight = FontWeight.Medium, color = sub, maxLines = 1,
+            )
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(6.dp).background(track, RoundedCornerShape(3.dp))) {
                 Box(
-                    Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).height(4.dp)
-                        .background(Accent, RoundedCornerShape(2.dp))
+                    Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).height(6.dp)
+                        .background(fill, RoundedCornerShape(3.dp))
                 )
             }
         }
