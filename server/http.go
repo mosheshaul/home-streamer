@@ -60,6 +60,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PUT /api/settings/tmdb", s.handleSetTMDB)
 	mux.HandleFunc("GET /api/info", s.handleInfo)
 	mux.HandleFunc("GET /api/browse", s.handleBrowse)
+	mux.HandleFunc("GET /api/search", s.handleSearch)
 	mux.HandleFunc("GET /api/video/{id}", s.handleVideo)
 	mux.HandleFunc("GET /api/trailer/{id}", s.handleTrailer)
 	mux.HandleFunc("PUT /api/kids/{id}", s.handleKidsSet)

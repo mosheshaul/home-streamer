@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -40,6 +41,9 @@ type Library struct {
 	Roots  []Root
 	Titles *Titles // Hebrew titles; nil disables
 	Kids   *Kids   // the ילדים library; nil disables
+
+	searchOnce sync.Once
+	search     *searchIndex
 }
 
 func NewLibrary(folders []string) *Library {
@@ -118,6 +122,8 @@ type Item struct {
 	Kind string `json:"kind,omitempty"`
 	// Kids is true for a title that's in ילדים.
 	Kids bool `json:"kids,omitempty"`
+	// Parent is the name of the folder a search result is in.
+	Parent string `json:"parent,omitempty"`
 }
 
 type Listing struct {
