@@ -45,6 +45,8 @@ data class Item(
     val parent: String? = null,
     /** In search results: this title is in ילדים. */
     val kids: Boolean = false,
+    /** In ילדים: the address of the film's poster on the PC. */
+    val poster: String? = null,
 ) {
     val isFolder get() = type == "folder"
     val isKidsLibrary get() = kind == "kids"
@@ -68,6 +70,7 @@ data class Item(
                 kind = o.optString("kind").ifEmpty { null },
                 parent = o.optString("parent").ifEmpty { null },
                 kids = o.optBoolean("kids", false),
+                poster = o.optString("poster").ifEmpty { null },
                 subtitles = if (subs == null) emptyList()
                 else (0 until subs.length()).map { Subtitle.fromJson(subs.getJSONObject(it)) },
             )
@@ -142,6 +145,8 @@ data class TrailerAnswer(
     /** A YouTube search for a trailer with Hebrew subtitles. */
     val searchQuery: String,
     val message: String?,
+    /** In ילדים: only Hebrew-dubbed trailers are offered. */
+    val kids: Boolean = false,
 ) {
     /** "התחלה (Inception, 2010)" or "Inception (2010)". */
     val label: String get() {
@@ -242,6 +247,7 @@ class Api(val baseUrl: String) {
             hebrewFirst = o.optBoolean("hebrewFirst", false),
             searchQuery = o.optString("searchQuery", ""),
             message = o.optString("message").ifEmpty { null },
+            kids = o.optBoolean("kids", false),
         )
     }
 

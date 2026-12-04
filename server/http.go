@@ -64,6 +64,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/video/{id}", s.handleVideo)
 	mux.HandleFunc("GET /api/trailer/{id}", s.handleTrailer)
 	mux.HandleFunc("PUT /api/kids/{id}", s.handleKidsSet)
+	mux.HandleFunc("PUT /api/kids/{id}/name", s.handleKidsName)
+	mux.HandleFunc("GET /api/poster/{id}", s.handlePoster)
 	mux.HandleFunc("GET /stream/{id}", s.handleStream)
 	mux.HandleFunc("HEAD /stream/{id}", s.handleStream)
 	mux.HandleFunc("GET /subs/{id}", s.handleSubs)

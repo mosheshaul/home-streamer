@@ -78,6 +78,12 @@ fun playTrailers(context: Context, a: TrailerAnswer, first: Trailer) {
 /** Plays the best trailer, or returns false when the person should choose (no Hebrew one). */
 fun playTrailerIfGood(context: Context, a: TrailerAnswer): Boolean {
     val first = a.trailers.firstOrNull() ?: return false
+    if (a.kids) {
+        // ילדים: only Hebrew-dubbed trailers are listed.
+        Toast.makeText(context, "טריילר מדובב", Toast.LENGTH_SHORT).show()
+        playTrailers(context, a, first)
+        return true
+    }
     if (!a.hebrewFirst && !a.israeli) return false
     if (first.hebrew && !a.israeli) {
         Toast.makeText(context, "Trailer with Hebrew subtitles", Toast.LENGTH_SHORT).show()
@@ -105,6 +111,7 @@ fun TrailerChoiceDialog(item: Item, a: TrailerAnswer, onDismiss: () -> Unit) {
         text = {
             Text(
                 when {
+                    a.kids && first == null -> (a.message ?: "No Hebrew-dubbed trailer was found.") + " You can search YouTube for one."
                     first != null -> "There's no trailer with Hebrew subtitles listed for this one. You can watch the original trailer, or search YouTube for one with Hebrew subtitles."
                     a.message != null -> a.message + " You can search YouTube for it."
                     else -> "No trailer was found. You can search YouTube for it."

@@ -59,6 +59,10 @@ type kidsFile struct {
 	Manual map[string]bool `json:"manual"`
 	// TMDB answers, by title|year.
 	TMDB map[string]*kidsGuess `json:"tmdb"`
+	// Hebrew names and posters, by full path.
+	Meta map[string]*kidsMeta `json:"meta,omitempty"`
+	// Hebrew names typed by hand, by full path.
+	Names map[string]string `json:"names,omitempty"`
 }
 
 // kidsUnit is one title in ילדים: a folder (a film or a show) or a single video.
@@ -83,10 +87,16 @@ type Kids struct {
 	units   map[string]kidsUnit // by makeID(root, rel)
 	scanned time.Time
 	scanMu  sync.Mutex // one scan at a time
+
+	metaQueued map[string]bool
+	metaQueue  chan metaJob
+	// CanFrame is true when FFmpeg can take a poster frame from a video.
+	CanFrame bool
 }
 
 func NewKids(lib *Library, savePath string) *Kids {
-	k := &Kids{lib: lib, path: savePath, queued: map[string]bool{}, queue: make(chan ParsedName, 10000)}
+	k := &Kids{lib: lib, path: savePath, queued: map[string]bool{}, queue: make(chan ParsedName, 10000),
+		metaQueued: map[string]bool{}, metaQueue: make(chan metaJob, 10000)}
 	if data, err := os.ReadFile(savePath); err == nil {
 		json.Unmarshal(data, &k.data)
 	}
@@ -96,7 +106,14 @@ func NewKids(lib *Library, savePath string) *Kids {
 	if k.data.TMDB == nil {
 		k.data.TMDB = map[string]*kidsGuess{}
 	}
+	if k.data.Meta == nil {
+		k.data.Meta = map[string]*kidsMeta{}
+	}
+	if k.data.Names == nil {
+		k.data.Names = map[string]string{}
+	}
 	go k.worker()
+	go k.metaWorker()
 	return k
 }
 
@@ -403,11 +420,11 @@ func (k *Kids) Listing() *Listing {
 		}
 		base := path.Base(u.rel)
 		if u.dir {
-			folders = append(folders, Item{Type: "folder", ID: id, Name: k.lib.display(base), FileName: base, Kids: true})
+			folders = append(folders, Item{Type: "folder", ID: id, Name: k.kidsName(u, id), FileName: base, Kids: true, Poster: k.posterURL(u, id)})
 			continue
 		}
 		videos = append(videos, Item{
-			Type: "video", ID: id, Name: k.lib.display(strings.TrimSuffix(base, path.Ext(base))), FileName: base,
+			Type: "video", ID: id, Name: k.kidsName(u, id), FileName: base, Poster: k.posterURL(u, id),
 			Size: info.Size(), Modified: info.ModTime(), MimeType: videoExts[strings.ToLower(path.Ext(base))],
 			StreamURL: "/stream/" + id, Kids: true,
 			Subtitles: k.lib.findSidecars(u.root, u.rel, abs, countVideos(filepath.Dir(abs)) == 1),
