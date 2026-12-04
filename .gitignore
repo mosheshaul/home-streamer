@@ -2,3 +2,5 @@ dist/
 *.exe
 server/config.json
 server/progress.json
+server/server
+server/HomeStreamer.exe
