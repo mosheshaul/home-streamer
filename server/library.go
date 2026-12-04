@@ -122,6 +122,8 @@ type Item struct {
 	Kind string `json:"kind,omitempty"`
 	// Kids is true for a title that's in ילדים.
 	Kids bool `json:"kids,omitempty"`
+	// Poster is the address of a ילדים title's poster.
+	Poster string `json:"poster,omitempty"`
 	// Parent is the name of the folder a search result is in.
 	Parent string `json:"parent,omitempty"`
 }

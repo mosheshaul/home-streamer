@@ -62,6 +62,8 @@
   body.kids-view #list li.kid .title { font-size: 19px; }
   body.kids-view #list li.kid .meta { color: rgba(27,27,58,.75); }
   body.kids-view #list li.kid:hover, body.kids-view #list li.kid:focus { border-color: #fff; transform: scale(1.01); }
+  body.kids-view #list li.kid .poster { width: 72px; height: 108px; object-fit: cover; border-radius: 12px; box-shadow: 0 3px 8px rgba(0,0,0,.3); background: rgba(255,255,255,.4); flex: none; }
+  body.kids-view #list li.kid .rename { color: #1b1b3a; background: rgba(255,255,255,.45); border-color: transparent; }
   body.kids-view #list li.kid .trailer { color: #1b1b3a; background: rgba(255,255,255,.6); border-color: transparent; }
   #trailerFrame { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; display: block; }
   #trailerDlg .panel { width: min(960px, 100%); }
@@ -336,12 +338,28 @@ function itemRow(it, kidIndex, where) {
   const kidColors = ['#ff8a80', '#ffd54f', '#81c784', '#64b5f6', '#ba68c8', '#ffab40', '#4dd0e1', '#f06292'];
   const kidIcons = ['🦁', '🐻', '🦄', '🚀', '🐠', '🎈', '🐸', '🌟'];
   const kid = kidIndex >= 0;
+  const emoji = el('span', { class: 'icon', textContent: kid ? kidIcons[kidIndex % kidIcons.length] : it.type === 'folder' ? '📁' : '🎬' });
+  let icon = emoji;
+  if (kid && it.poster) {
+    // The film's poster; the animal stays if it can't load.
+    icon = el('img', { class: 'poster', src: it.poster, alt: '', loading: 'lazy', onerror: () => icon.replaceWith(emoji) });
+  }
   const li = el('li', { tabIndex: 0, onclick: open, onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); } },
-    el('span', { class: 'icon', textContent: kid ? kidIcons[kidIndex % kidIcons.length] : it.type === 'folder' ? '📁' : '🎬' }),
+    icon,
     el('div', { class: 'grow' }, el('div', { class: 'title', textContent: it.name, dir: 'auto' }), meta.length ? el('div', { class: 'meta', textContent: meta.join('  ·  '), dir: 'auto' }) : null),
+    kid ? el('button', { class: 'trailer rename', textContent: '✎ שם', title: 'Change the Hebrew name', onclick: e => { e.stopPropagation(); renameKid(it); } }) : null,
     el('button', { class: 'trailer', textContent: '▶ Trailer', title: 'Watch the trailer', onclick: e => { e.stopPropagation(); showTrailer(it.id, it.name); } }));
   if (kid) { li.classList.add('kid'); li.style.background = kidColors[kidIndex % kidColors.length]; }
   return li;
+}
+
+// A Hebrew name typed by hand for a ילדים title. Empty goes back to the automatic one.
+async function renameKid(it) {
+  const name = prompt('השם בעברית (ריק = השם האוטומטי):', it.name);
+  if (name === null) return;
+  const r = await fetch('/api/kids/' + it.id + '/name', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+  if (!r.ok) { alert(r.status === 404 || r.status === 405 ? 'Update HomeStreamer.exe on the PC first.' : 'Couldn\'t save the name.'); return; }
+  browse();
 }
 
 // ================= Letter ruler =================
@@ -490,12 +508,12 @@ async function showTrailer(id, name) {
     $('trailerTitle').textContent = 'Trailer: ' + (a.hebrewTitle || a.title) + (extra ? ` (${extra})` : '');
   }
   if (a.searchQuery) {
-    $('trailerSearch').textContent = a.israeli ? 'Search YouTube' : 'Search YouTube for Hebrew subtitles';
+    $('trailerSearch').textContent = a.israeli ? 'Search YouTube' : a.kids ? 'Search YouTube for a Hebrew-dubbed trailer' : 'Search YouTube for Hebrew subtitles';
     $('trailerSearch').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(a.searchQuery);
   }
   const list = a.trailers || [];
   if (!list.length) { $('trailerNote').textContent = a.message || 'No trailer found.'; return; }
-  $('trailerNote').textContent = a.hebrewFirst || a.israeli ? (a.israeli ? '' : 'With Hebrew subtitles.')
+  $('trailerNote').textContent = a.kids ? 'Hebrew-dubbed trailer.' : a.hebrewFirst || a.israeli ? (a.israeli ? '' : 'With Hebrew subtitles.')
     : 'No trailer with Hebrew subtitles is listed for this one, so this is the original. Hebrew captions show when the video has them.';
   if (list.length > 1) {
     for (const t of list.slice(0, 6)) {

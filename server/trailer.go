@@ -51,7 +51,9 @@ type TrailerAnswer struct {
 	// A YouTube search that finds trailers with Hebrew subtitles, for when
 	// TMDB doesn't list one.
 	SearchQuery string `json:"searchQuery"`
-	Message     string `json:"message,omitempty"`
+	// Kids is true in the ילדים library, where only Hebrew-dubbed trailers are offered.
+	Kids    bool   `json:"kids,omitempty"`
+	Message string `json:"message,omitempty"`
 }
 
 type trailerCache struct {
@@ -275,7 +277,11 @@ type tmdbVideo struct {
 
 // rankTrailers orders YouTube trailers: made-for-Israel (with Hebrew
 // subtitles) first for foreign films, then the original trailer.
-func rankTrailers(videos []tmdbVideo, israeli bool, origLang string) []Trailer {
+//
+// For ילדים (kids) only Hebrew-dubbed trailers are kept: Hebrew trailers that
+// say they're dubbed ("מדובב") first, then other Hebrew ones that don't say
+// they're subtitled (Israeli trailers for kids' films are almost always dubbed).
+func rankTrailers(videos []tmdbVideo, israeli bool, origLang string, kids bool) []Trailer {
 	var out []Trailer
 	seen := map[string]bool{}
 	for _, v := range videos {
@@ -302,6 +308,21 @@ func rankTrailers(videos []tmdbVideo, israeli bool, origLang string) []Trailer {
 			strings.Contains(name, "hebrew") || strings.Contains(name, "heb sub")
 		dubbed := strings.Contains(v.Name, "מדובב") || strings.Contains(name, "dubbed") || strings.Contains(name, "hebrew dub")
 		subtitled := strings.Contains(v.Name, "מתורגם") || strings.Contains(v.Name, "כתוביות") || strings.Contains(name, "subtitle") || strings.Contains(name, "subbed")
+		if kids {
+			if !hebrew || (subtitled && !dubbed && !israeli) {
+				continue
+			}
+			score += 100
+			if dubbed {
+				score += 30
+			}
+			out = append(out, Trailer{
+				Key: v.Key, Name: v.Name, Type: v.Type, Language: v.Lang, Country: v.Country,
+				Hebrew: true, Dubbed: true,
+				URL: "https://www.youtube.com/watch?v=" + url.QueryEscape(v.Key), score: score,
+			})
+			continue
+		}
 		switch {
 		case hebrew && dubbed && !israeli:
 			score += 15 // Hebrew, but without the original voices
@@ -376,12 +397,28 @@ func youtubeCheck(client *http.Client, key string) (available, embeddable bool) 
 	return true, true
 }
 
-func searchQuery(title string, year string, israeli bool) string {
+func searchQuery(title string, year string, israeli, kids bool) string {
 	q := strings.TrimSpace(title + " " + year)
-	if israeli {
+	switch {
+	case israeli:
 		return q + " טריילר"
+	case kids:
+		return q + " טריילר מדובב"
 	}
 	return q + " טריילר מתורגם"
+}
+
+// inKids is true for a title in the ילדים library, or anything inside one.
+func (l *Library) inKids(id string) bool {
+	if l.Kids == nil {
+		return false
+	}
+	n, rel, _, err := l.Resolve(id)
+	if err != nil || rel == "" {
+		return false
+	}
+	_, ok := l.Kids.containing(l.Kids.Units(), n, rel)
+	return ok
 }
 
 // Trailer finds the trailers for the film or show in a folder or video.
@@ -390,8 +427,10 @@ func (l *Library) Trailer(id string) (*TrailerAnswer, error) {
 	if err != nil {
 		return nil, err
 	}
+	kids := l.inKids(id)
+	cacheKey := fmt.Sprint(id, "|", kids)
 	trailers.mu.Lock()
-	if c, ok := trailers.m[id]; ok && time.Since(c.at) < 12*time.Hour {
+	if c, ok := trailers.m[cacheKey]; ok && time.Since(c.at) < 12*time.Hour {
 		trailers.mu.Unlock()
 		return c.a, nil
 	}
@@ -404,15 +443,15 @@ func (l *Library) Trailer(id string) (*TrailerAnswer, error) {
 		if pn.Year > 0 {
 			y = fmt.Sprint(pn.Year)
 		}
-		fallbackQuery = searchQuery(pn.Title, y, hasHebrew(pn.Title))
+		fallbackQuery = searchQuery(pn.Title, y, hasHebrew(pn.Title) && !kids, kids)
 	}
 	t := l.Titles
 	if t == nil || !t.Enabled() {
-		return &TrailerAnswer{Trailers: []Trailer{}, SearchQuery: fallbackQuery,
+		return &TrailerAnswer{Trailers: []Trailer{}, SearchQuery: fallbackQuery, Kids: kids,
 			Message: "To find trailers, the PC needs a free TMDB key. Add it in Settings → Hebrew titles."}, nil
 	}
 	if len(cands) == 0 {
-		return &TrailerAnswer{Trailers: []Trailer{}, SearchQuery: fallbackQuery,
+		return &TrailerAnswer{Trailers: []Trailer{}, SearchQuery: fallbackQuery, Kids: kids,
 			Message: "Couldn't tell which film or show this is from its name."}, nil
 	}
 	t.mu.Lock()
@@ -434,7 +473,7 @@ func (l *Library) Trailer(id string) (*TrailerAnswer, error) {
 		}
 	}
 	if best == nil || best.ID == 0 {
-		a := &TrailerAnswer{Trailers: []Trailer{}, SearchQuery: fallbackQuery,
+		a := &TrailerAnswer{Trailers: []Trailer{}, SearchQuery: fallbackQuery, Kids: kids,
 			Message: fmt.Sprintf("TMDB doesn't know %q.", cands[0].pn.Title)}
 		return a, nil
 	}
@@ -448,7 +487,7 @@ func (l *Library) Trailer(id string) (*TrailerAnswer, error) {
 	israeli := best.israeli()
 	a := &TrailerAnswer{
 		Found: true, Title: strings.TrimSpace(best.Title + best.Name), Hebrew: heTitle,
-		Israeli: israeli, MatchedName: from.from, Trailers: []Trailer{},
+		Israeli: israeli, MatchedName: from.from, Trailers: []Trailer{}, Kids: kids,
 	}
 	if y := best.year(); len(y) >= 4 {
 		a.Year = y[:4]
@@ -461,10 +500,10 @@ func (l *Library) Trailer(id string) (*TrailerAnswer, error) {
 	if qTitle == "" {
 		qTitle = a.Title
 	}
-	a.SearchQuery = searchQuery(qTitle, a.Year, israeli)
+	a.SearchQuery = searchQuery(qTitle, a.Year, israeli, kids)
 
 	checks := 0
-	for _, tr := range rankTrailers(videos, israeli, best.OriginalLang) {
+	for _, tr := range rankTrailers(videos, israeli, best.OriginalLang, kids) {
 		if checks < 6 {
 			checks++
 			ok, embed := youtubeCheck(t.client, tr.Key)
@@ -479,11 +518,13 @@ func (l *Library) Trailer(id string) (*TrailerAnswer, error) {
 	}
 	if len(a.Trailers) > 0 {
 		a.HebrewFirst = a.Trailers[0].Hebrew
+	} else if kids {
+		a.Message = "TMDB doesn't list a Hebrew-dubbed trailer for this one."
 	} else {
 		a.Message = "TMDB has no trailer for this one."
 	}
 	trailers.mu.Lock()
-	trailers.m[id] = cachedTrailer{a, time.Now()}
+	trailers.m[cacheKey] = cachedTrailer{a, time.Now()}
 	trailers.mu.Unlock()
 	return a, nil
 }

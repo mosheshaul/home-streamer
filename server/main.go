@@ -91,6 +91,7 @@ func main() {
 	if ff := findFFmpeg(cfg); ff != nil {
 		srv.ff = ff
 		srv.hls = newSessions(ff)
+		lib.Kids.CanFrame = true
 		log.Printf("FFmpeg found (%s, encoder %s): videos can be converted for devices that can't play them.", ff.FFmpeg, ff.Encoder)
 	} else {
 		log.Printf("FFmpeg not found: conversion is off. Install it with: winget install Gyan.FFmpeg  (then restart HomeStreamer)")

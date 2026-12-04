@@ -630,6 +630,7 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                         )
                         l.isKidsLibrary -> KidsTile(
                             name = item.name,
+                            posterUrl = item.poster?.let { p -> server?.let { Api(it).absolute(p) } },
                             details = if (item.isFolder) null else describe(item, prefs),
                             index = index,
                             onClick = { open(item) },
