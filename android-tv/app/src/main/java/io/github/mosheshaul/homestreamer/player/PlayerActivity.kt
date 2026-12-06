@@ -80,7 +80,35 @@ class PlayerActivity : Activity() {
         hint = findViewById(R.id.gesture_hint)
         setupGestures()
         styleSubtitles(playerView.subtitleView)
+        highlightFocusedControls(playerView)
         initPlayer()
+    }
+
+    /**
+     * The stock player buttons only get a faint grey glow when the remote's focus
+     * is on them, which is hard to see on a TV. Give every on-screen button a bold
+     * focused look instead: a bright blue pill with a thick white ring, scaled up
+     * and drawn above its neighbours. Touch screens don't use focus, so phones
+     * look the same as before.
+     */
+    private fun highlightFocusedControls(root: View) {
+        if (root is androidx.media3.ui.DefaultTimeBar) return
+        if (root is android.view.ViewGroup) {
+            // Let a scaled-up button draw past its row instead of being cut off.
+            root.clipChildren = false
+            root.clipToPadding = false
+            for (i in 0 until root.childCount) highlightFocusedControls(root.getChildAt(i))
+            return
+        }
+        if (!root.isFocusable || !root.isClickable) return
+        root.background = androidx.core.content.ContextCompat.getDrawable(this, R.drawable.control_focus_background)
+        val previous = root.onFocusChangeListener
+        root.setOnFocusChangeListener { v, hasFocus ->
+            previous?.onFocusChange(v, hasFocus)
+            val scale = if (hasFocus) 1.3f else 1f
+            v.animate().scaleX(scale).scaleY(scale).translationZ(if (hasFocus) 8f else 0f)
+                .setDuration(120).start()
+        }
     }
 
     private fun initPlayer() {
