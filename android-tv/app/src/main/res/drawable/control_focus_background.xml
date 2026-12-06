@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Background for the player's on-screen buttons. When a button has the remote's
+     focus it gets a bright filled pill with a thick white ring, so it's easy to
+     see which button you're on from across the room. Touch (no focus) is unchanged. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#FF1E88E5" />
+            <stroke android:width="4dp" android:color="#FFFFFFFF" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="#661E88E5" />
+            <corners android:radius="999dp" />
+        </shape>
+    </item>
+    <item>
+        <color android:color="@android:color/transparent" />
+    </item>
+</selector>
