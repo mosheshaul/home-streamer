@@ -38,6 +38,11 @@ class Prefs(context: Context) {
         get() = sp.getString("quality", "auto") ?: "auto"
         set(v) = sp.edit().putString("quality", v).apply()
 
+    /** Lists sorted by when titles were added (newest first) instead of A–Z / א–ת. */
+    var sortByAdded: Boolean
+        get() = sp.getBoolean("sort_by_added", false)
+        set(v) = sp.edit().putBoolean("sort_by_added", v).apply()
+
     fun resumePosition(videoId: String): Long = sp.getLong("pos_$videoId", 0L)
 
     fun saveResume(videoId: String, positionMs: Long, durationMs: Long, item: Item) {

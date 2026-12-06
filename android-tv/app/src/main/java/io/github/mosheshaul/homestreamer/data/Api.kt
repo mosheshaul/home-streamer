@@ -47,6 +47,8 @@ data class Item(
     val kids: Boolean = false,
     /** In ילדים: the address of the film's poster on the PC. */
     val poster: String? = null,
+    /** When it arrived on the PC, in milliseconds since 1970; 0 if the PC doesn't say. */
+    val added: Long = 0,
 ) {
     val isFolder get() = type == "folder"
     val isKidsLibrary get() = kind == "kids"
@@ -71,6 +73,7 @@ data class Item(
                 parent = o.optString("parent").ifEmpty { null },
                 kids = o.optBoolean("kids", false),
                 poster = o.optString("poster").ifEmpty { null },
+                added = o.optLong("added", 0),
                 subtitles = if (subs == null) emptyList()
                 else (0 until subs.length()).map { Subtitle.fromJson(subs.getJSONObject(it)) },
             )
