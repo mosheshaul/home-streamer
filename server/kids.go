@@ -420,12 +420,12 @@ func (k *Kids) Listing() *Listing {
 		}
 		base := path.Base(u.rel)
 		if u.dir {
-			folders = append(folders, Item{Type: "folder", ID: id, Name: k.kidsName(u, id), FileName: base, Kids: true, Poster: k.posterURL(u, id)})
+			folders = append(folders, Item{Type: "folder", ID: id, Name: k.kidsName(u, id), FileName: base, Kids: true, Poster: k.posterURL(u, id), Added: addedMs(info)})
 			continue
 		}
 		videos = append(videos, Item{
 			Type: "video", ID: id, Name: k.kidsName(u, id), FileName: base, Poster: k.posterURL(u, id),
-			Size: info.Size(), Modified: info.ModTime(), MimeType: videoExts[strings.ToLower(path.Ext(base))],
+			Size: info.Size(), Modified: info.ModTime(), Added: addedMs(info), MimeType: videoExts[strings.ToLower(path.Ext(base))],
 			StreamURL: "/stream/" + id, Kids: true,
 			Subtitles: k.lib.findSidecars(u.root, u.rel, abs, countVideos(filepath.Dir(abs)) == 1),
 		})

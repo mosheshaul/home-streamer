@@ -275,7 +275,9 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
     var server by remember { mutableStateOf<String?>(null) }
     val stack = remember { mutableStateListOf("") }
     val titles = remember { mutableStateListOf(prefs.serverName ?: "Library") }
-    var listing by remember { mutableStateOf<Listing?>(null) }
+    // The folder as the PC sent it (A–Z), and the order it's shown in.
+    var loaded by remember { mutableStateOf<Listing?>(null) }
+    var sortAdded by remember { mutableStateOf(prefs.sortByAdded) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var recent by remember { mutableStateOf(prefs.recent()) }
@@ -387,7 +389,7 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
     }
 
     LaunchedEffect(current, reload) {
-        listing = null
+        loaded = null
         error = null
         try {
             // Find a working address (home or away) the first time, or after an error.
@@ -399,13 +401,15 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                     "Couldn't reach ${prefs.serverName ?: "the PC"} at home or through Tailscale. Check that HomeStreamer is running and Tailscale is on."
             } else {
                 server = active
-                listing = Api(active).browse(current)
+                loaded = Api(active).browse(current)
             }
         } catch (e: Exception) {
             server = null
             error = "Lost the connection to ${prefs.serverName ?: "the PC"}. Is HomeStreamer running on the PC?"
         }
     }
+
+    val listing = remember(loaded, sortAdded) { loaded?.let { if (sortAdded) sortedByAdded(it) else it } }
 
     // Once a folder's list (or an error) is on screen, put the remote on the first item,
     // or on the item it was on before when coming back up. The list items are only
@@ -538,6 +542,24 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
             }
             val narrowHeader = LocalConfiguration.current.screenWidthDp < 600
+            AppButton(
+                when {
+                    narrowHeader && sortAdded -> "↕ New"
+                    narrowHeader -> "↕ א–ב"
+                    sortAdded -> "↕ Newest first"
+                    else -> "↕ A–Z"
+                },
+                onClick = {
+                    sortAdded = !sortAdded
+                    prefs.sortByAdded = sortAdded
+                    // Start from the top of the newly sorted list.
+                    lastFocused.remove(current)
+                    jumpTo = null
+                    scope.launch { runCatching { listState.scrollToItem(0) } }
+                },
+                primary = false,
+            )
+            Spacer(Modifier.width(12.dp))
             AppButton(if (narrowHeader) "🔍" else "🔍 Search", onClick = { openSearch(listen = false) }, primary = false)
             Spacer(Modifier.width(12.dp))
             if (canSpeak) {
@@ -550,7 +572,7 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
 
         val l = listing
         // The letter ruler, on lists long enough to need it.
-        if (error == null && l != null && l.items.count { !it.isKidsLibrary } >= 12) {
+        if (error == null && l != null && !sortAdded && l.items.count { !it.isKidsLibrary } >= 12) {
             val available = remember(l) { l.items.filter { !it.isKidsLibrary }.mapNotNull { letterOf(it.name) }.toSet() }
             LetterRuler(available, onPick = { jump(it) })
             Spacer(Modifier.height(10.dp))
@@ -651,6 +673,10 @@ private fun BrowseScreen(prefs: Prefs, onSettings: () -> Unit) {
         }
     }
 }
+
+/** Newest first; the ילדים entry stays pinned on top, and equal dates keep their A–Z order. */
+private fun sortedByAdded(l: Listing): Listing =
+    l.copy(items = l.items.sortedByDescending { if (it.isKidsLibrary) Long.MAX_VALUE else it.added })
 
 private fun describe(item: Item, prefs: Prefs): String {
     val parts = mutableListOf<String>()

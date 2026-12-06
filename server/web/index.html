@@ -129,6 +129,7 @@
       <input id="searchInput" type="search" placeholder="Search · חיפוש" dir="auto" autocomplete="off" spellcheck="false" aria-label="Search titles">
       <button id="micBtn" hidden title="Say the name, in Hebrew or English">🎤</button>
     </div>
+    <button id="sortBtn" title="Sort by name or by when it was added"></button>
     <button id="trailerBtn" hidden>▶ Trailer</button>
     <button id="kidsBtn" hidden></button>
     <button id="settingsBtn">Settings</button>
@@ -289,6 +290,8 @@ async function browse() {
   crumbs.firstChild && (crumbs.firstChild.textContent = stack[0].title);
   const kidsView = data.kind === 'kids';
   document.body.classList.toggle('kids-view', kidsView || stack.some(s => s.id === '@kids'));
+  sortBy(data.items);
+  showSortBtn();
   const items = [];
   let n = 0;
   for (const it of data.items) {
@@ -307,7 +310,7 @@ async function browse() {
     items.push(li);
   }
   if (!items.length) items.push(el('li', { class: 'notice', textContent: 'No videos here.' }));
-  renderRuler(data.items.filter(it => it.kind !== 'kids'));
+  renderRuler(sortMode() === 'added' ? [] : data.items.filter(it => it.kind !== 'kids'));
   $('trailerBtn').hidden = stack.length < 2 || kidsView;
   const kb = $('kidsBtn');
   kb.hidden = stack.length < 2 || kidsView;
@@ -321,6 +324,25 @@ async function browse() {
   list.replaceChildren(...items);
   window.scrollTo(0, 0);
 }
+
+// ================= Sorting =================
+// 'name' (A–Z / א–ת, as the PC sends it) or 'added' (newest first). Remembered.
+function sortMode() { return store.get('sort', 'name') === 'added' ? 'added' : 'name'; }
+function sortBy(items) {
+  if (sortMode() !== 'added') return;
+  // Stable sort: the ילדים entry stays first, equal dates keep A–Z order.
+  const rank = it => it.kind === 'kids' ? Infinity : (it.added || 0);
+  items.sort((a, b) => rank(b) - rank(a));
+}
+function showSortBtn() {
+  const b = $('sortBtn');
+  b.hidden = false;
+  b.textContent = sortMode() === 'added' ? '↕ Newest first' : '↕ A–Z';
+}
+$('sortBtn').onclick = () => {
+  store.set('sort', sortMode() === 'added' ? 'name' : 'added');
+  browse();
+};
 
 // One folder or video in the list. kidIndex >= 0 draws it as a bright ילדים tile.
 function itemRow(it, kidIndex, where) {
@@ -412,6 +434,7 @@ async function runSearch() {
   const seq = ++searchSeq;
   $('recentSection').hidden = true;
   $('ruler').hidden = true;
+  $('sortBtn').hidden = true;
   $('trailerBtn').hidden = true;
   $('kidsBtn').hidden = true;
   document.body.classList.remove('kids-view');

@@ -109,12 +109,15 @@ type Subtitle struct {
 }
 
 type Item struct {
-	Type      string     `json:"type"` // "folder" or "video"
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`               // name to show (custom or cleaned up)
-	FileName  string     `json:"fileName,omitempty"` // the real file or folder name
-	Size      int64      `json:"size,omitempty"`
-	Modified  time.Time  `json:"modified,omitzero"`
+	Type     string    `json:"type"` // "folder" or "video"
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`               // name to show (custom or cleaned up)
+	FileName string    `json:"fileName,omitempty"` // the real file or folder name
+	Size     int64     `json:"size,omitempty"`
+	Modified time.Time `json:"modified,omitzero"`
+	// Added is when the file or folder arrived on the PC (milliseconds since
+	// 1970), for sorting by date added.
+	Added     int64      `json:"added,omitempty"`
 	MimeType  string     `json:"mimeType,omitempty"`
 	StreamURL string     `json:"streamUrl,omitempty"`
 	Subtitles []Subtitle `json:"subtitles,omitempty"`
@@ -217,7 +220,7 @@ func (l *Library) Browse(id string) (*Listing, error) {
 				continue
 			}
 			fid := makeID(n, childRel)
-			folders = append(folders, Item{Type: "folder", ID: fid, Name: l.display(name), FileName: name})
+			folders = append(folders, Item{Type: "folder", ID: fid, Name: l.display(name), FileName: name, Added: addedMs(info)})
 			continue
 		}
 		mime, ok := videoExts[strings.ToLower(filepath.Ext(name))]
@@ -232,6 +235,7 @@ func (l *Library) Browse(id string) (*Listing, error) {
 			FileName:  name,
 			Size:      info.Size(),
 			Modified:  info.ModTime(),
+			Added:     addedMs(info),
 			MimeType:  mime,
 			StreamURL: "/stream/" + vid,
 		})
@@ -270,7 +274,7 @@ func (l *Library) Video(id string) (*Item, error) {
 	name := filepath.Base(abs)
 	return &Item{
 		Type: "video", ID: id, Name: l.display(strings.TrimSuffix(name, filepath.Ext(name))), FileName: name,
-		Size: info.Size(), Modified: info.ModTime(), MimeType: mime,
+		Size: info.Size(), Modified: info.ModTime(), Added: addedMs(info), MimeType: mime,
 		StreamURL: "/stream/" + id,
 		Subtitles: l.findSidecars(n, rel, abs, only),
 	}, nil
@@ -341,4 +345,13 @@ func takeDigits(s string) (string, string) {
 		i++
 	}
 	return s[:i], s[i:]
+}
+
+// addedMs is addedTime in milliseconds since 1970, for the "added" field.
+func addedMs(info os.FileInfo) int64 {
+	t := addedTime(info)
+	if t.IsZero() || t.Unix() <= 0 {
+		return 0
+	}
+	return t.UnixMilli()
 }
