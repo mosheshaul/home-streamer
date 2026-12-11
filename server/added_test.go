@@ -13,6 +13,9 @@ func TestBrowseSendsAddedTime(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "Old.Movie.2019"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, "Old.Movie.2019", "Old.Movie.2019.mkv"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "New.Movie.2024.mkv"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}

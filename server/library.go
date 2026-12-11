@@ -44,6 +44,9 @@ type Library struct {
 
 	searchOnce sync.Once
 	search     *searchIndex
+
+	filterOnce sync.Once
+	folders    *folderFilter // see hidden.go
 }
 
 func NewLibrary(folders []string) *Library {
@@ -216,7 +219,7 @@ func (l *Library) Browse(id string) (*Listing, error) {
 			continue
 		}
 		if info.IsDir() || (info.Mode()&os.ModeSymlink != 0 && isDir(filepath.Join(abs, name))) {
-			if isSubsFolder(name) {
+			if isSubsFolder(name) || l.hideFolder(filepath.Join(abs, name)) {
 				continue
 			}
 			fid := makeID(n, childRel)

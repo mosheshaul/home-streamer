@@ -301,7 +301,7 @@ func (k *Kids) scan() map[string]kidsUnit {
 			}
 			full := filepath.Join(abs, name)
 			isFolder := e.IsDir() || (e.Type()&os.ModeSymlink != 0 && isDir(full))
-			if isFolder && isSubsFolder(name) {
+			if isFolder && (isSubsFolder(name) || k.lib.hideFolder(full)) {
 				continue
 			}
 			if !isFolder {

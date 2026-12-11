@@ -105,7 +105,7 @@ func (l *Library) buildSearch() []searchEntry {
 			full := filepath.Join(abs, name)
 			id := makeID(root, childRel)
 			if e.IsDir() || (e.Type()&os.ModeSymlink != 0 && isDir(full)) {
-				if isSubsFolder(name) {
+				if isSubsFolder(name) || l.hideFolder(full) {
 					continue
 				}
 				shown := l.display(name)
