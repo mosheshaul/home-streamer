@@ -38,6 +38,12 @@ Watch the videos on your Windows PC on an Android TV, phone or tablet.
    }
    ```
 
+   Folders with no videos inside (for example a Microsoft Office installer in Downloads) are left out of the app automatically. To hide another folder, add `"hide"` with its name or full path:
+
+   ```json
+   "hide": ["Some Game", "D:\\Downloads\\Course Videos"]
+   ```
+
    Save, then right-click the icon → **Quit** and start `HomeStreamer.exe` again.
 5. To check it's working, right-click the icon → **Open the player**.
 

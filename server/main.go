@@ -32,6 +32,9 @@ type Config struct {
 	// Optional: a free TMDB (themoviedb.org) key, used to show Israeli
 	// films and shows by their Hebrew names. Can be set in the app or the web player.
 	TMDBKey string `json:"tmdbKey,omitempty"`
+	// Optional: folders to leave out of the library, by name ("Office 2021")
+	// or full path. Folders with no videos inside are left out anyway.
+	Hide []string `json:"hide,omitempty"`
 }
 
 type multiFlag []string
@@ -67,6 +70,7 @@ func main() {
 	}
 
 	lib := NewLibrary(cfg.Folders)
+	lib.SetHidden(cfg.Hide)
 	lib.Titles = NewTitles(filepath.Join(filepath.Dir(*configPath), "titles.json"), cfg.TMDBKey)
 	lib.Kids = NewKids(lib, filepath.Join(filepath.Dir(*configPath), "kids.json"))
 	if !lib.Titles.Enabled() {
